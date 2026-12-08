@@ -15,7 +15,7 @@ Modes:
   --dir <path>    Use an existing directory (no worktree, no venv)
 
 Options:
-  --base <branch>    Base branch for the worktree (default: master)
+  --base <branch>    Base ref (default: master; also looks up origin/<branch>)
   --branch <branch>  Git branch name if different from session name
 EOF
     exit 1
@@ -102,8 +102,18 @@ if [[ "$mode" == "worktree" ]]; then
         exit 1
     fi
 
+    # Resolve the start point ourselves. When a short base name exists only
+    # on a remote, Git's worktree DWIM can replace our explicit -b branch
+    # with the base name and create a tracking branch instead.
+    if ! base_commit=$(git -C "$MAIN_REPO" rev-parse --verify --end-of-options "${base}^{commit}" 2>/dev/null); then
+        if ! base_commit=$(git -C "$MAIN_REPO" rev-parse --verify --end-of-options "refs/remotes/origin/${base}^{commit}" 2>/dev/null); then
+            echo "Error: base '$base' does not resolve to a commit (also tried origin/$base)"
+            exit 1
+        fi
+    fi
+
     echo "Creating worktree at $worktree_path (branch: $branch, base: $base)..."
-    git -C "$MAIN_REPO" worktree add -b "$branch" "$worktree_path" "$base"
+    git -C "$MAIN_REPO" worktree add -b "$branch" "$worktree_path" "$base_commit"
     created_worktree=true
     created_branch=true
 

@@ -13,6 +13,9 @@ ws-new my-feature
 # mongo worktree off an older branch
 ws-new my-backport --base v8.0
 
+# also works when the base exists only as origin/dsc-release-10
+ws-new my-backport --base dsc-release-10
+
 # custom branch name (session name differs from git branch)
 ws-new SERVER-123663-checkpoint-lag --branch ali-mir/SERVER-123663-checkpoint-lag
 
@@ -47,6 +50,7 @@ ws-list     # shows all configured workstreams and whether sessions are alive
 - `~/.workstreams` stores `name:directory:flags[:branch]` per line (branch is optional, only stored when it differs from name)
 - on SSH login, `.zshrc` recreates any missing sessions from this file, then runs `ws` to attach
 - `~/bin/ws-new` and `~/bin/ws-kill` manage the full lifecycle
+- `--base` chooses the starting commit, not the new branch name. It resolves a local ref first, then `origin/<base>`; the new branch defaults to the workstream name unless `--branch` is supplied.
 
 ## adding windows within a session
 
