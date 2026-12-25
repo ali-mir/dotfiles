@@ -122,10 +122,13 @@ if [[ -f "$PROFILE_DIR/opencode/AGENTS.md" ]]; then
   backup_and_link "$PROFILE_DIR/opencode/AGENTS.md" "$HOME/.config/opencode/AGENTS.md"
 fi
 
-# --- Personal profile: tmux + btop + workstreams ---
+# --- Personal profile: tmux + rex + btop + workstreams ---
 if [[ "$PROFILE" == "personal" ]]; then
   # tmux
   backup_and_link "$PROFILE_DIR/.tmux.conf" "$HOME/.tmux.conf"
+
+  # rex
+  backup_and_link "$PROFILE_DIR/rex/init.lua" "$HOME/.config/rex/init.lua"
 
   # btop. Link the file, not the directory, so downloaded themes stay out of
   # the repo. btop rewrites this through the symlink when settings change.
@@ -251,6 +254,9 @@ if [[ "$OS" == "Darwin" ]]; then
   echo "  ls -la ~/Library/Application\ Support/Code/User/settings.json"
   echo "  ls -la ~/Library/Application\ Support/Code/User/keybindings.json"
   echo "  ls -la ~/.ssh/config"
+  if [[ "$PROFILE" == "personal" ]]; then
+    echo "  ls -la ~/.config/rex/init.lua"
+  fi
 elif [[ "$OS" == "Linux" ]]; then
   echo "  ls -la ~/.tmux.conf"
   echo "  cat ~/.workstreams"
