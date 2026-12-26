@@ -16,3 +16,8 @@ export PATH="/opt/homebrew/opt/openjdk/bin:$PATH"
 export PATH="$HOME/bin:$PATH"
 export PATH="$HOME/.local/bin:$PATH"
 export PATH="$HOME/Library/Python/3.9/bin:$PATH"
+
+# new shells start in ~/dev; rex restores and ws-new sessions keep their own directory
+if [[ "$PWD" == "$HOME" ]]; then
+    cd ~/dev
+fi
