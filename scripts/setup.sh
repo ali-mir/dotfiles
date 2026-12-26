@@ -163,7 +163,10 @@ if [[ "$OS" == "Darwin" ]]; then
 
   # VS Code
   backup_and_link "$PROFILE_DIR/vscode/settings.json"    "$HOME/Library/Application Support/Code/User/settings.json"
-  backup_and_link "$PROFILE_DIR/vscode/keybindings.json" "$HOME/Library/Application Support/Code/User/keybindings.json"
+  # not every profile has custom keybindings
+  if [[ -f "$PROFILE_DIR/vscode/keybindings.json" ]]; then
+    backup_and_link "$PROFILE_DIR/vscode/keybindings.json" "$HOME/Library/Application Support/Code/User/keybindings.json"
+  fi
 
   # Ghostty
   backup_and_link "$COMMON_DIR/ghostty/config" "$HOME/Library/Application Support/com.mitchellh.ghostty/config"
