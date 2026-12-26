@@ -1,13 +1,12 @@
 #!/usr/bin/env zsh
 set -euo pipefail
 
-CONFIG="$HOME/.workstreams"
-
 usage() {
     cat <<'EOF'
 Usage: ws-kill <name>
 
-Remove a workstream. Kills the tmux session and removes the config entry.
+Remove a workstream. Kills the Rex session and every program running in it.
+The project directory is never deleted.
 EOF
     exit 1
 }
@@ -15,67 +14,33 @@ EOF
 [[ $# -ne 1 || "$1" == "-h" || "$1" == "--help" ]] && usage
 name="$1"
 
-# Sanitize dots (same as ws-new)
-if [[ "$name" == *"."* ]]; then
-    name="${name//./-}"
-fi
-
-# Read config entry
-config_line=$(grep "^${name}:" "$CONFIG" 2>/dev/null || true)
-if [[ -z "$config_line" ]]; then
-    echo "Error: workstream '$name' not found in $CONFIG"
+if ! command -v rex &>/dev/null; then
+    echo "Error: rex not found. Run this from a Rex terminal."
     exit 1
 fi
 
-dir=$(echo "$config_line" | cut -d: -f2)
+# Match the label exactly. rex kill also accepts ID suffixes, and labels can
+# repeat, so resolve to a single session ID first.
+ids=("${(@f)$(rex ls --json | jq -r --arg n "$name" '.sessions[] | select(.label == $n) | .session_id')}")
+ids=(${ids:#})
 
-echo "=== Killing workstream: $name ==="
-
-# Build list of actions
-actions=()
-
-if tmux has-session -t "=${name}" 2>/dev/null; then
-    actions+=("Kill tmux session '$name'")
+if (( ${#ids[@]} == 0 )); then
+    echo "Error: no Rex session named '$name'"
+    exit 1
+fi
+if (( ${#ids[@]} > 1 )); then
+    echo "Error: ${#ids[@]} Rex sessions are named '$name'. Close the extra ones with cmd+k first."
+    exit 1
 fi
 
-actions+=("Remove config entry from $CONFIG")
-
-echo "  Will execute:"
-for a in "${actions[@]}"; do
-    echo "    - $a"
-done
-
+echo "=== Killing workstream: $name ==="
+echo "  Will kill Rex session '$name' and everything running in it."
 echo ""
 read "confirm?  Proceed? [y/N] "
 [[ "$confirm" =~ ^[Yy]$ ]] || { echo "  Aborted."; exit 0; }
 
-# Execute — config removal before session kill so that running ws-kill
-# from within the session being killed doesn't skip cleanup.
-
-# Remove config entry
-grep -v "^${name}:" "$CONFIG" > "${CONFIG}.tmp" && mv "${CONFIG}.tmp" "$CONFIG"
-echo "  Removed config entry."
-
-# Kill tmux session last — if we're inside the session being killed, this
-# terminates the pane running this script, so everything above must finish first.
-if tmux has-session -t "=${name}" 2>/dev/null; then
-    if [[ -n "${TMUX:-}" ]]; then
-        current_session=$(tmux display-message -p '#S')
-        if [[ "$current_session" == "$name" ]]; then
-            sessions=("${(@f)$(tmux list-sessions -F '#S')}")
-            prev=""
-            for s in "${sessions[@]}"; do
-                [[ "$s" == "$name" ]] && break
-                prev="$s"
-            done
-            [[ -z "$prev" ]] && prev=$(tmux list-sessions -F '#S' | grep -v "^${name}$" | tail -1)
-            if [[ -n "$prev" ]]; then
-                tmux switch-client -t "=${prev}"
-            fi
-        fi
-    fi
-    tmux kill-session -t "=${name}"
-    echo "  Killed tmux session."
-fi
-
+# If this runs inside the session being killed, this pane ends here too, so
+# nothing may come after the kill except output.
+echo "  Killing Rex session."
+rex kill "${ids[1]}"
 echo "  Done."

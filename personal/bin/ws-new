@@ -2,15 +2,14 @@
 set -euo pipefail
 
 DEV_DIR="$HOME/dev"
-CONFIG="$HOME/.workstreams"
 
 usage() {
     cat <<'EOF'
 Usage: ws-new <name> [--dir <path>]
 
-Create a new workstream (tmux session).
+Create a new workstream (Rex session) with a "code" tab and an "ai" tab.
 
-Without --dir, creates a session at ~/dev/<name> (directory created if needed).
+Without --dir, uses ~/dev/<name> (directory created if needed).
 With --dir, uses the given path instead (also created if needed).
 EOF
     exit 1
@@ -36,56 +35,27 @@ done
 
 [[ -z "$name" ]] && usage
 
-# Default directory is ~/dev/<name> (use original name before sanitization)
-if [[ -z "$dir" ]]; then
-    dir="$DEV_DIR/$name"
+if ! command -v rex &>/dev/null; then
+    echo "Error: rex not found. Run this from a Rex terminal."
+    exit 1
 fi
 
-# Sanitize name: tmux silently replaces dots with underscores, which breaks
-# subsequent target lookups. Replace dots with hyphens upfront.
-if [[ "$name" == *"."* ]]; then
-    sanitized="${name//./-}"
-    echo "Note: tmux doesn't allow dots in session names. Using '$sanitized' instead."
-    name="$sanitized"
-fi
-
-# Expand ~ and resolve
+[[ -z "$dir" ]] && dir="$DEV_DIR/$name"
 dir="${dir/#\~/$HOME}"
 
-# Create directory if it doesn't exist
+if rex ls --json | jq -e --arg n "$name" '.sessions[] | select(.label == $n)' >/dev/null; then
+    echo "Error: Rex session '$name' already exists"
+    exit 1
+fi
+
 if [[ ! -d "$dir" ]]; then
     echo "Creating directory $dir..."
     mkdir -p "$dir"
 fi
-
 dir="$(cd "$dir" && pwd)"
 
-# Ensure config file exists
-touch "$CONFIG"
+echo "Creating Rex session '$name' at $dir..."
+session_id=$(rex new "$name" -c "$dir" --window code --json | jq -er '.session_id')
+rex window new -s "$session_id" ai -c "$dir" --focus=false >/dev/null
 
-# Check if workstream already exists in config
-if grep -q "^${name}:" "$CONFIG" 2>/dev/null; then
-    echo "Error: workstream '$name' already exists in $CONFIG"
-    exit 1
-fi
-
-# Check if tmux session already exists
-if tmux has-session -t "=${name}" 2>/dev/null; then
-    echo "Error: tmux session '$name' already exists"
-    exit 1
-fi
-
-echo "Creating tmux session '$name' at $dir..."
-tmux new-session -d -s "$name" -c "$dir"
-
-# Store with ~ for portability
-config_dir="${dir/#$HOME/~}"
-echo "${name}:${config_dir}" >> "$CONFIG"
-echo "Done. Workstream '$name' created (directory: $dir)."
-
-if [[ -n "${TMUX:-}" ]]; then
-    echo "Switch with: tmux switch-client -t $name"
-    echo "Or press Ctrl-a s to pick from session list."
-else
-    echo "Attach with: tmux attach -t $name"
-fi
+echo "Done. Press cmd+k to switch to '$name'."

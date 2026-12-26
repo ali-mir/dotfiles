@@ -1,0 +1,75 @@
+#!/usr/bin/env zsh
+
+# Shadows common/bin/ws-help for the personal profile, which uses Rex, not tmux.
+
+rule() {
+    local label="$1" width=78
+    local pad=$(( width - ${#label} - 5 ))
+    (( pad < 3 )) && pad=3
+    printf '━━━ %s ' "$label"
+    printf '━%.0s' {1..$pad}
+    printf '\n'
+}
+
+echo "Workstream commands — manage Rex sessions for projects under ~/dev."
+echo
+
+rule "switching"
+cat <<'EOF'
+
+  cmd+k            pick a workstream (session)
+  cmd+p            tree of sessions, tabs and panes
+  cmd+1, cmd+2     go to the code tab, the ai tab
+  cmd+left/right   previous/next tab
+  cmd+t            new tab
+
+  ws               reminds you of the above
+
+EOF
+
+rule ws-new
+cat <<'EOF'
+
+  ws-new <name> [--dir <path>]
+
+  Creates a Rex session with two tabs, "code" and "ai", both in the project
+  directory.
+
+  Default mode uses ~/dev/<name>. If that directory already exists it is
+  used as-is; it's only created when missing.
+
+  Options:
+    --dir <path>    Point the session at <path> instead of ~/dev/<name>.
+                    Created if it doesn't exist.
+
+  Examples:
+    ws-new gossip-glomers
+      → session on the existing ~/dev/gossip-glomers
+
+    ws-new ali-mir.github.io
+      → session 'ali-mir.github.io' on ~/dev/ali-mir.github.io
+
+    ws-new scratch --dir ~/tmp/scratch
+      → session on a path outside ~/dev
+
+EOF
+
+rule ws-kill
+cat <<'EOF'
+
+  ws-kill <name>
+
+  Kills the Rex session and everything running in it, after asking. The
+  project directory is never deleted. Safe to run from inside the session
+  being killed.
+
+EOF
+
+rule ws-list
+cat <<'EOF'
+
+  ws-list
+
+  Lists your Rex sessions.
+
+EOF
