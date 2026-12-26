@@ -19,12 +19,14 @@ dotfiles/
 │       └── agnoster-custom.zsh-theme
 ├── personal/          # personal macOS configs
 │   ├── .zshrc
-│   ├── .tmux.conf
-│   ├── .workstreams.default
-│   ├── bin/
+│   ├── bin/           # rex versions; ws and ws-help shadow common/bin
+│   │   ├── ws
+│   │   ├── ws-help
 │   │   ├── ws-new
 │   │   ├── ws-kill
 │   │   └── ws-list
+│   ├── rex/
+│   │   └── init.lua
 │   ├── btop/
 │   │   └── btop.conf
 │   ├── vscode/
@@ -108,25 +110,26 @@ edit to the script itself; a profile script shadows a common one of the same nam
 
 | Symlink | Target |
 |---|---|
-| `~/bin/ws` | `common/bin/ws` |
-| `~/bin/ws-help` | `common/bin/ws-help` |
+| `~/bin/ws` | `common/bin/ws` (personal: `personal/bin/ws`) |
+| `~/bin/ws-help` | `common/bin/ws-help` (personal: `personal/bin/ws-help`) |
 | `~/bin/ws-new` | `<profile>/bin/ws-new` |
 | `~/bin/ws-kill` | `<profile>/bin/ws-kill` |
 | `~/bin/ws-list` | `<profile>/bin/ws-list` |
-| `~/.workstreams` | copied from `<profile>/.workstreams.default` (not symlinked) |
+| `~/.workstreams` | work-linux only: copied from `work/linux/.workstreams.default` (not symlinked) |
 
-`ws` and `ws-help` are shared. `ws-new`/`ws-kill`/`ws-list` stay per-profile
-because the two profiles do genuinely different things: personal points a tmux
-session at a directory under `~/dev`, work-linux creates a mongo git worktree
-with a venv and cleans up bazel caches on kill. `ws-help` detects which by
-checking whether `~/mongo` is a git repo, and documents only the flags that
-profile actually implements.
+the two profiles run on different multiplexers. personal uses rex: `ws-new`
+creates a rex session with a `code` and an `ai` tab in a directory under
+`~/dev`, and rex itself keeps the sessions across reboots, so there is no
+`~/.workstreams`. switch workstreams with cmd+k; personal's `ws` just says so.
+work-linux uses tmux: `ws-new` creates a mongo git worktree with a venv, and
+`ws-kill` cleans up bazel caches. the shared `common/bin/ws-help` detects the
+work-linux flavour by checking whether `~/mongo` is a git repo.
 
 ### personal
 
 | Symlink | Target |
 |---|---|
-| `~/.tmux.conf` | `personal/.tmux.conf` |
+| `~/.config/rex/init.lua` | `personal/rex/init.lua` |
 | `~/.config/btop/btop.conf` | `personal/btop/btop.conf` |
 
 ### macOS profiles (personal, work-macos)
@@ -181,6 +184,9 @@ ls -la ~/.zshrc ~/.gitconfig ~/.config/git/ignore ~/.claude/settings.json ~/.cla
 ls -la "$HOME/Library/Application Support/com.mitchellh.ghostty/config"
 ls -la "$HOME/Library/Application Support/Code/User/settings.json"
 ls -la ~/.ssh/config
+
+# personal
+ls -la ~/.config/rex/init.lua ~/bin/ws*
 
 # linux
 ls -la ~/.tmux.conf ~/.workstreams

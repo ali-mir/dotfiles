@@ -122,11 +122,8 @@ if [[ -f "$PROFILE_DIR/opencode/AGENTS.md" ]]; then
   backup_and_link "$PROFILE_DIR/opencode/AGENTS.md" "$HOME/.config/opencode/AGENTS.md"
 fi
 
-# --- Personal profile: tmux + rex + btop + workstreams ---
+# --- Personal profile: rex + btop + workstreams ---
 if [[ "$PROFILE" == "personal" ]]; then
-  # tmux
-  backup_and_link "$PROFILE_DIR/.tmux.conf" "$HOME/.tmux.conf"
-
   # rex
   backup_and_link "$PROFILE_DIR/rex/init.lua" "$HOME/.config/rex/init.lua"
 
@@ -134,15 +131,8 @@ if [[ "$PROFILE" == "personal" ]]; then
   # the repo. btop rewrites this through the symlink when settings change.
   backup_and_link "$PROFILE_DIR/btop/btop.conf" "$HOME/.config/btop/btop.conf"
 
-  # workstreams config (per-machine, seed from default if missing)
-  if [[ ! -f "$HOME/.workstreams" ]]; then
-    cp "$PROFILE_DIR/.workstreams.default" "$HOME/.workstreams"
-    echo "  Copied default .workstreams to ~/.workstreams"
-  else
-    echo "  ~/.workstreams already exists, skipping"
-  fi
-
-  # ws-* workstream scripts
+  # ws-* workstream scripts. Rex keeps the sessions themselves, so there is
+  # no ~/.workstreams to seed.
   mkdir -p "$HOME/dev"
   link_ws_scripts
 fi
@@ -255,7 +245,7 @@ if [[ "$OS" == "Darwin" ]]; then
   echo "  ls -la ~/Library/Application\ Support/Code/User/keybindings.json"
   echo "  ls -la ~/.ssh/config"
   if [[ "$PROFILE" == "personal" ]]; then
-    echo "  ls -la ~/.config/rex/init.lua"
+    echo "  ls -la ~/.config/rex/init.lua ~/bin/ws*"
   fi
 elif [[ "$OS" == "Linux" ]]; then
   echo "  ls -la ~/.tmux.conf"
