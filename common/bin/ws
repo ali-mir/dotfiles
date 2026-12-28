@@ -1,7 +1,13 @@
 #!/usr/bin/env zsh
 set -euo pipefail
 
-# If inside tmux, use built-in session picker
+# Rex's app picker doesn't require Remote Control or a network listener.
+if [[ -n "${REX_BLOCK:-}" && -z "${TMUX:-}" ]]; then
+    echo "Press cmd+k to switch workstreams (cmd+p shows sessions, tabs and panes)."
+    exit 0
+fi
+
+# Preserve plain SSH and legacy tmux startup behavior.
 if [[ -n "${TMUX:-}" ]]; then
     exec tmux choose-tree -s
 fi

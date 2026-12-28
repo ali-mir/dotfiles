@@ -2,13 +2,12 @@
 set -euo pipefail
 
 MAIN_REPO="$HOME/mongo"
-CONFIG="$HOME/.workstreams"
 
 usage() {
     cat <<'EOF'
 Usage: ws-new <name> [--base <branch>] [--branch <branch>] [--dir <path>]
 
-Create a new workstream (tmux session).
+Create a new workstream.
 
 Modes:
   Default         Create a mongo git worktree at ~/<name> with branch <name>
@@ -50,26 +49,21 @@ done
 
 [[ -z "$name" ]] && usage
 
-# Sanitize name: tmux silently replaces dots with underscores, which breaks
-# subsequent target lookups. Replace dots with hyphens upfront.
-if [[ "$name" == *"."* ]]; then
-    sanitized="${name//./-}"
-    echo "Note: tmux doesn't allow dots in session names. Using '$sanitized' instead."
-    name="$sanitized"
+# Names also become directory names in worktree mode: forbid path traversal.
+if [[ "$name" == */* || "$name" == "." || "$name" == ".." || "$name" == -* || "$name" == *$'\n'* ]]; then
+    echo "Error: name must be a single directory component, not an option"
+    exit 1
 fi
+for tool in rex jq; do
+    command -v "$tool" &>/dev/null || { echo "Error: $tool not found"; exit 1; }
+done
 
 # Default branch to session name if not specified
 [[ -z "$branch" ]] && branch="$name"
 
-# Check if workstream already exists in config
-if grep -q "^${name}:" "$CONFIG" 2>/dev/null; then
-    echo "Error: workstream '$name' already exists in $CONFIG"
-    exit 1
-fi
-
-# Check if tmux session already exists
-if tmux has-session -t "=${name}" 2>/dev/null; then
-    echo "Error: tmux session '$name' already exists"
+sessions=$(rex ls --json)
+if jq -e --arg n "$name" '.sessions[] | select(.label == $n)' <<< "$sessions" >/dev/null; then
+    echo "Error: Rex session '$name' already exists"
     exit 1
 fi
 
@@ -77,11 +71,16 @@ fi
 created_worktree=false
 created_branch=false
 created_session=false
+session_id=""
 
 cleanup() {
+    local error=$?
+    # A failed rollback step must not prevent the remaining cleanup attempts.
+    trap - ERR
+    set +e
     echo "Error occurred, rolling back..."
     if $created_session; then
-        tmux kill-session -t "=${name}" 2>/dev/null && echo "  Rolled back tmux session."
+        rex kill "$session_id" 2>/dev/null && echo "  Rolled back Rex session."
     fi
     if $created_worktree; then
         # --force: the worktree contains an untracked venv/, which makes a
@@ -91,6 +90,7 @@ cleanup() {
     if $created_branch; then
         git -C "$MAIN_REPO" branch -D "$branch" 2>/dev/null && echo "  Rolled back branch."
     fi
+    exit "$error"
 }
 trap cleanup ERR
 
@@ -131,19 +131,10 @@ if [[ "$mode" == "worktree" ]]; then
         echo "  source $worktree_path/venv/bin/activate && buildscripts/uv_sync.sh"
     fi
 
-    echo "Creating tmux session '$name'..."
-    tmux new-session -d -s "$name" -n zsh -c "$worktree_path"
+    echo "Creating Rex session '$name'..."
+    session_id=$(rex new "$name" -c "$worktree_path" --json | jq -er '.session_id')
     created_session=true
 
-    tmux send-keys -t "=${name}:zsh" "source $worktree_path/venv/bin/activate" C-m
-    tmux send-keys -t "=${name}:zsh" "clear" C-m
-
-    tmux new-window -t "=${name}" -n ai -c "$worktree_path"
-    tmux select-window -t "=${name}:zsh"
-
-    config_entry="${name}:~/${name}:venv,worktree"
-    [[ "$branch" != "$name" ]] && config_entry="${config_entry}:${branch}"
-    echo "$config_entry" >> "$CONFIG"
     echo "Done. Workstream '$name' created (branch: $branch, base: $base)."
     $venv_ok || echo "Note: venv is incomplete — see the warning above."
 
@@ -156,24 +147,22 @@ elif [[ "$mode" == "dir" ]]; then
         exit 1
     fi
 
-    echo "Creating tmux session '$name' at $dir..."
-    tmux new-session -d -s "$name" -n zsh -c "$dir"
+    # ws-kill associates ~/<name> with a registered worktree. Don't let a
+    # directory session accidentally claim one, even if it starts elsewhere.
+    if [[ -e "$MAIN_REPO/.git" && "$HOME/$name" != "$MAIN_REPO" ]]; then
+        if git -C "$MAIN_REPO" worktree list --porcelain -z | grep -zFx -- "worktree $HOME/$name" >/dev/null; then
+            echo "Error: $HOME/$name is a registered worktree. Choose a different session name."
+            exit 1
+        fi
+    fi
+
+    echo "Creating Rex session '$name' at $dir..."
+    session_id=$(rex new "$name" -c "$dir" --json | jq -er '.session_id')
     created_session=true
 
-    tmux new-window -t "=${name}" -n ai -c "$dir"
-    tmux select-window -t "=${name}:zsh"
-
-    # Store with ~ for portability
-    config_dir="${dir/#$HOME/~}"
-    echo "${name}:${config_dir}:" >> "$CONFIG"
     echo "Done. Workstream '$name' created (directory: $dir)."
 fi
 
 trap - ERR
 
-if [[ -n "$TMUX" ]]; then
-    echo "Switch with: tmux switch-client -t $name"
-    echo "Or press Ctrl-a s to pick from session list."
-else
-    echo "Attach with: tmux attach -t $name"
-fi
+echo "Press cmd+k in the Rex app to switch to '$name'."

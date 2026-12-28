@@ -7,206 +7,198 @@ BAZEL_CACHE="$HOME/.cache/bazel/_bazel_$(whoami)"
 
 usage() {
     cat <<'EOF'
-Usage: ws-kill <name>
+Usage: ws-kill <name> [--rex|--tmux] [--dir <path>]
 
-Remove a workstream. Kills the tmux session and removes the config entry.
+Confirm and remove a workstream; kill its session last.
+Managed mongo worktrees at ~/<name>: remove compile_commands.json, venv,
+worktree, branch and matching Bazel caches. ~/mongo is never removable.
+Legacy tmux workstreams are read from ~/.workstreams.
+If both backends have the name, choose --rex or --tmux explicitly.
 
-For mongo worktrees, also:
-  - Removes compile_commands.json
-  - Removes the worktree's venv
-  - Removes the git worktree
-  - Deletes the branch
-  - Cleans up associated bazel cache directories
-
-For --dir workstreams on a git repo, also:
-  - Checks out the repo's default branch (master/main)
-  - Deletes the working branch
-  (skipped if the working tree is dirty)
+For Rex --dir sessions, supply --dir <path> to request branch cleanup:
+restore the default branch and delete the current branch if the repo is clean.
+The directory is never deleted. Without --dir, an unmatched session is only killed.
 EOF
     exit 1
 }
 
-[[ $# -ne 1 || "$1" == "-h" || "$1" == "--help" ]] && usage
-name="$1"
+name=""; backend=""; explicit_dir=""
+while (( $# )); do
+    case "$1" in
+        --rex|--tmux)
+            [[ -z "$backend" ]] || usage
+            backend="${1#--}"; shift ;;
+        --dir)
+            (( $# >= 2 )) || usage
+            explicit_dir="$2"; shift 2 ;;
+        -*) usage ;;
+        *) [[ -z "$name" ]] || usage; name="$1"; shift ;;
+    esac
+done
+[[ -n "$name" && "$name" != */* && "$name" != "." && "$name" != ".." ]] || usage
+[[ "$backend" != tmux || -z "$explicit_dir" ]] || usage
 
-# Sanitize dots (same as ws-new)
-if [[ "$name" == *"."* ]]; then
-    name="${name//./-}"
+# Exact config matching: names are not regular expressions.
+legacy_name="$name"
+config_line=""
+if [[ -f "$CONFIG" ]]; then
+    config_line=$(awk -F: -v n="$legacy_name" '$1 == n {print}' "$CONFIG")
+    if [[ -z "$config_line" && "$name" == *.* ]]; then
+        legacy_name="${name//./-}"
+        config_line=$(awk -F: -v n="$legacy_name" '$1 == n {print}' "$CONFIG")
+    fi
+fi
+[[ "$config_line" != *$'\n'* ]] || { echo "Error: duplicate legacy entries"; exit 1; }
+
+ids=()
+if [[ "$backend" != tmux ]] && command -v rex &>/dev/null; then
+    sessions=$(rex ls --json)
+    ids=("${(@f)$(jq -r --arg n "$name" '.sessions[] | select(.label == $n) | .session_id' <<< "$sessions")}")
+    ids=(${ids:#})
+fi
+if [[ -z "$backend" ]]; then
+    if [[ -n "$config_line" ]] && (( ${#ids} )); then
+        echo "Error: '$name' exists in Rex and ~/.workstreams; choose --rex or --tmux"
+        exit 1
+    fi
+    if [[ -n "$config_line" ]]; then backend=tmux; else backend=rex; fi
+fi
+if [[ "$backend" == rex ]]; then
+    (( ${#ids} == 1 )) || { echo "Error: expected one Rex session named '$name', found ${#ids}"; exit 1; }
+else
+    [[ -n "$config_line" ]] || { echo "Error: no legacy workstream '$name'"; exit 1; }
+    [[ -z "$explicit_dir" ]] || { echo "Error: --dir is for Rex sessions; select --rex explicitly"; exit 1; }
+    name="$legacy_name"
 fi
 
-# Read config entry
-config_line=$(grep "^${name}:" "$CONFIG" 2>/dev/null || true)
-if [[ -z "$config_line" ]]; then
-    echo "Error: workstream '$name' not found in $CONFIG"
-    exit 1
+dir=""; flags=""; config_branch=""; branch=""
+is_worktree=false; is_dir_repo=false
+if [[ "$backend" == tmux ]]; then
+    IFS=: read -r _ dir flags config_branch rest <<< "$config_line"
+    dir="${dir/#\~/$HOME}"
+    [[ "$flags" != *worktree* ]] || is_worktree=true
+elif [[ -n "$explicit_dir" ]]; then
+    dir="${explicit_dir/#\~/$HOME}"
+    [[ -d "$dir" ]] || { echo "Error: directory does not exist: $dir"; exit 1; }
+else
+    dir="$HOME/$name"
+    # Only an exact registered worktree path is eligible, never a guessed repo.
+    if git -C "$MAIN_REPO" rev-parse --git-dir &>/dev/null; then
+        while IFS= read -r -d '' field; do
+            [[ "$field" != "worktree $dir" ]] || is_worktree=true
+        done < <(git -C "$MAIN_REPO" worktree list --porcelain -z)
+    fi
+    $is_worktree || dir=""
 fi
 
-dir=$(echo "$config_line" | cut -d: -f2)
-flags=$(echo "$config_line" | cut -d: -f3)
-config_branch=$(echo "$config_line" | cut -d: -f4)
-dir="${dir/#\~/$HOME}"
-
-# Detect live branch from worktree directory, fall back to config then session name
-# "HEAD" means detached HEAD (e.g. checked out at a tag) — no branch name to use
-branch=""
-if [[ -d "$dir" ]]; then
-    live=$(git -C "$dir" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
-    [[ "$live" != "HEAD" ]] && branch="$live"
+if [[ -n "$dir" && -d "$dir" ]]; then dir="$(cd "$dir" && pwd -P)"; fi
+if ! $is_worktree && [[ -n "$dir" ]] && git -C "$dir" rev-parse --git-dir &>/dev/null; then
+    dir=$(git -C "$dir" rev-parse --show-toplevel)
 fi
-[[ -z "$branch" ]] && branch="${config_branch:-$name}"
-
-echo "=== Killing workstream: $name ==="
-
-# Build list of actions
-actions=()
-
-if tmux has-session -t "=${name}" 2>/dev/null; then
-    actions+=("Kill tmux session '$name'")
+main_path="$MAIN_REPO"
+[[ ! -d "$MAIN_REPO" ]] || main_path="$(cd "$MAIN_REPO" && pwd -P)"
+if [[ "$dir" == "$main_path" ]]; then
+    is_worktree=false
+    echo "Protecting $MAIN_REPO: no directory, branch or cache cleanup."
+    dir=""
 fi
 
-is_worktree=false
-is_dir_repo=false
-dir_default_branch=""
-if [[ "$flags" == *worktree* ]]; then
-    is_worktree=true
-
-    if [[ -f "$dir/compile_commands.json" ]]; then
-        actions+=("Remove $dir/compile_commands.json")
-    fi
-
-    if [[ -d "$dir/venv" ]]; then
-        actions+=("Remove $dir/venv ($(du -sh "$dir/venv" 2>/dev/null | cut -f1))")
-    fi
-
-    if git -C "$MAIN_REPO" worktree list --porcelain | grep -q "^worktree ${dir}$"; then
-        actions+=("Remove git worktree at $dir")
-    fi
-
-    # Check if branch exists
-    if git -C "$MAIN_REPO" rev-parse --verify "$branch" &>/dev/null; then
-        actions+=("Delete branch '$branch'")
-    fi
-
-    # Find bazel cache dirs
-    bazel_dirs=()
-    if [[ -d "$BAZEL_CACHE" ]]; then
-        for marker in "$BAZEL_CACHE"/*/DO_NOT_BUILD_HERE; do
-            [[ -f "$marker" ]] || continue
-            if [[ "$(cat "$marker")" == "$dir" ]]; then
-                bdir="$(dirname "$marker")"
-                size=$(du -sh "$bdir" 2>/dev/null | cut -f1)
-                bazel_dirs+=("$bdir")
-                actions+=("Remove bazel cache $(basename "$bdir") ($size)")
+registered=false
+if $is_worktree; then
+    # Revalidate legacy entries too before deleting anything.
+    while IFS= read -r -d '' field; do
+        [[ "$field" != "worktree $dir" ]] || registered=true
+    done < <(git -C "$MAIN_REPO" worktree list --porcelain -z)
+    $registered || { echo "Error: not a registered mongo worktree: $dir"; exit 1; }
+    [[ -d "$dir" ]] || { echo "Error: worktree directory missing: $dir"; exit 1; }
+fi
+if [[ -n "$dir" && -d "$dir" ]] && git -C "$dir" rev-parse --git-dir &>/dev/null; then
+    branch=$(git -C "$dir" symbolic-ref --quiet --short HEAD || true)
+    $is_worktree || is_dir_repo=true
+fi
+# Do not infer a branch from a session name or stale config, or delete defaults.
+default_branch=""
+if $is_worktree || $is_dir_repo; then
+    default_branch=$(git -C "$dir" symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null || true)
+    default_branch="${default_branch#refs/remotes/origin/}"
+    if [[ -z "$default_branch" ]]; then
+        for candidate in master main; do
+            if git -C "$dir" show-ref --verify --quiet "refs/heads/$candidate"; then
+                default_branch="$candidate"; break
             fi
         done
     fi
-elif [[ -d "$dir" ]] && git -C "$dir" rev-parse --git-dir &>/dev/null; then
-    # --dir mode on a git repo: offer to restore default branch and delete working branch
-    is_dir_repo=true
-    # Determine default branch: origin/HEAD → master → main
-    dir_default_branch=$(git -C "$dir" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@' || true)
-    if [[ -z "$dir_default_branch" ]]; then
-        git -C "$dir" rev-parse --verify master &>/dev/null && dir_default_branch=master
-    fi
-    if [[ -z "$dir_default_branch" ]]; then
-        git -C "$dir" rev-parse --verify main &>/dev/null && dir_default_branch=main
-    fi
+fi
+delete_branch=true
+[[ -n "$branch" && "$branch" != master && "$branch" != main && "$branch" != "$default_branch" ]] || delete_branch=false
 
-    if [[ -n "$dir_default_branch" && -n "$branch" && "$branch" != "$dir_default_branch" ]]; then
-        if [[ -n "$(git -C "$dir" status --porcelain 2>/dev/null)" ]]; then
-            actions+=("Skip branch cleanup in $dir (uncommitted changes on '$branch')")
-        else
-            actions+=("Checkout '$dir_default_branch' in $dir")
-            actions+=("Delete branch '$branch' in $dir")
-        fi
+actions=(); bazel_dirs=(); cleanup_dir_branch=false
+if $is_worktree; then
+    [[ ! -f "$dir/compile_commands.json" ]] || actions+=("Remove $dir/compile_commands.json")
+    [[ ! -d "$dir/venv" ]] || actions+=("Remove $dir/venv")
+    actions+=("Remove git worktree at $dir (including uncommitted/untracked files)")
+    $delete_branch && actions+=("Delete branch '$branch'")
+    for marker in "$BAZEL_CACHE"/*/DO_NOT_BUILD_HERE(N); do
+        [[ -f "$marker" && "$(cat "$marker")" == "$dir" ]] || continue
+        bdir="${marker:h}"
+        bazel_dirs+=("$bdir")
+        actions+=("Remove Bazel cache $bdir")
+    done
+elif $is_dir_repo && $delete_branch && [[ -n "$default_branch" ]]; then
+    # Confirm the explicit directory's repo root, not an arbitrary nested path.
+    dir=$(git -C "$dir" rev-parse --show-toplevel)
+    if [[ -z "$(git -C "$dir" status --porcelain)" ]]; then
+        cleanup_dir_branch=true
+        actions+=("Checkout '$default_branch' in $dir" "Delete branch '$branch' in $dir")
+    else
+        actions+=("Skip branch cleanup in $dir (uncommitted changes on '$branch')")
     fi
 fi
-
-actions+=("Remove config entry from $CONFIG")
-
-if [[ ${#actions[@]} -eq 0 ]]; then
-    echo "  Nothing to clean up."
-    exit 0
+[[ "$backend" != tmux ]] || actions+=("Remove legacy entry from $CONFIG")
+actions+=("Kill $backend session '$name' last")
+echo "=== Killing workstream: $name ($backend) ==="
+if [[ "$backend" == rex && -n "$config_line" ]]; then
+    echo "  Warning: legacy tmux may share this directory. Finish its programs before cleanup."
 fi
-
 echo "  Will execute:"
-for a in "${actions[@]}"; do
-    echo "    - $a"
-done
-
+for action in "${actions[@]}"; do echo "    - $action"; done
 echo ""
 read "confirm?  Proceed? [y/N] "
 [[ "$confirm" =~ ^[Yy]$ ]] || { echo "  Aborted."; exit 0; }
 
-# Execute — session kill is last so that running ws-kill from within
-# the session being killed doesn't abort cleanup mid-flight.
-
-if [[ "$is_worktree" == true ]]; then
-    if [[ -f "$dir/compile_commands.json" ]]; then
-        rm -f "$dir/compile_commands.json"
-        echo "  Removed compile_commands.json."
-    fi
-
-    # Must go before `worktree remove`, which refuses while untracked files remain.
-    if [[ -d "$dir/venv" ]]; then
-        rm -rf "$dir/venv"
-        echo "  Removed venv."
-    fi
-
-    if git -C "$MAIN_REPO" worktree list --porcelain | grep -q "^worktree ${dir}$"; then
-        git -C "$MAIN_REPO" worktree remove --force "$dir"
-        echo "  Removed worktree."
-    fi
-
-    if git -C "$MAIN_REPO" rev-parse --verify "$branch" &>/dev/null; then
-        git -C "$MAIN_REPO" branch -D "$branch"
-        echo "  Deleted branch."
-    fi
-
-    if [[ ${#bazel_dirs[@]} -gt 0 ]]; then
-        for d in "${bazel_dirs[@]}"; do
-            chmod -R u+w "$d" 2>/dev/null || true
-            rm -rf "$d"
-            echo "  Removed bazel cache: $(basename "$d")"
-        done
-    fi
+if $is_worktree; then
+    [[ ! -f "$dir/compile_commands.json" ]] || rm -f -- "$dir/compile_commands.json"
+    [[ ! -d "$dir/venv" ]] || rm -rf -- "$dir/venv"
+    git -C "$MAIN_REPO" worktree remove --force "$dir"
+    $delete_branch && git -C "$MAIN_REPO" branch -D -- "$branch"
+    for bdir in "${bazel_dirs[@]}"; do
+        chmod -R u+w -- "$bdir" 2>/dev/null || true
+        rm -rf -- "$bdir"
+    done
+elif $cleanup_dir_branch; then
+    # Refuse changed state between the prompt and execution.
+    [[ "$(git -C "$dir" symbolic-ref --quiet --short HEAD)" == "$branch" && -z "$(git -C "$dir" status --porcelain)" ]] || {
+        echo "Error: repository changed since confirmation; leaving session intact"; exit 1
+    }
+    git -C "$dir" checkout "$default_branch"
+    git -C "$dir" branch -D -- "$branch"
 fi
-
-if [[ "$is_dir_repo" == true && -n "$dir_default_branch" && -n "$branch" && "$branch" != "$dir_default_branch" ]]; then
-    if [[ -z "$(git -C "$dir" status --porcelain 2>/dev/null)" ]]; then
-        git -C "$dir" checkout "$dir_default_branch"
-        echo "  Checked out $dir_default_branch in $dir."
-        if git -C "$dir" rev-parse --verify "$branch" &>/dev/null; then
-            git -C "$dir" branch -D "$branch"
-            echo "  Deleted branch '$branch' in $dir."
-        fi
-    fi
-fi
-
-# Remove config entry
-grep -v "^${name}:" "$CONFIG" > "${CONFIG}.tmp" && mv "${CONFIG}.tmp" "$CONFIG"
-echo "  Removed config entry."
-
-# Kill tmux session last — if we're inside the session being killed, this
-# terminates the pane running this script, so everything above must finish first.
-if tmux has-session -t "=${name}" 2>/dev/null; then
-    if [[ -n "${TMUX:-}" ]]; then
-        current_session=$(tmux display-message -p '#S')
-        if [[ "$current_session" == "$name" ]]; then
-            sessions=("${(@f)$(tmux list-sessions -F '#S')}")
-            prev=""
-            for s in "${sessions[@]}"; do
-                [[ "$s" == "$name" ]] && break
-                prev="$s"
+if [[ "$backend" == tmux ]]; then
+    tmp=$(mktemp "${CONFIG}.XXXXXX")
+    awk -F: -v n="$name" '$1 != n' "$CONFIG" > "$tmp"
+    mv -- "$tmp" "$CONFIG"
+    if tmux has-session -t "=${name}" 2>/dev/null; then
+        if [[ -n "${TMUX:-}" && "$(tmux display-message -p '#S')" == "$name" ]]; then
+            remaining=("${(@f)$(tmux list-sessions -F '#S')}")
+            for other in "${remaining[@]}"; do
+                [[ "$other" == "$name" || -z "$other" ]] && continue
+                tmux switch-client -t "=${other}"
+                break
             done
-            [[ -z "$prev" ]] && prev=$(tmux list-sessions -F '#S' | grep -v "^${name}$" | tail -1)
-            if [[ -n "$prev" ]]; then
-                tmux switch-client -t "=${prev}"
-            fi
         fi
+        tmux kill-session -t "=${name}"
     fi
-    tmux kill-session -t "=${name}"
-    echo "  Killed tmux session."
+else
+    rex kill "${ids[1]}"
 fi
-
 echo "  Done."
