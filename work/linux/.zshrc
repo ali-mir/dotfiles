@@ -48,7 +48,7 @@ export PATH="$PATH:/home/ubuntu/.ds_toolchain/yq/bin:/home/ubuntu/.ds_toolchain/
 
 # Workstream session management
 # Recreate sessions from ~/.workstreams on boot, then attach via session picker
-if [[ -z "$TMUX" ]]; then
+if [[ -z "$TMUX" && -z "$REX_BLOCK" ]]; then
     if [[ -f ~/.workstreams ]]; then
         while IFS=: read -r name dir flags branch rest; do
             [[ "$name" =~ ^#.*$ || -z "$name" ]] && continue
@@ -67,6 +67,14 @@ if [[ -z "$TMUX" ]]; then
         done < ~/.workstreams
     fi
     ws || true
+fi
+
+# Rex restores working directories, but not activated virtual environments.
+if [[ -n "$REX_BLOCK" && -z "$TMUX" ]]; then
+    if worktree_root=$(git rev-parse --show-toplevel 2>/dev/null); then
+        [[ -f "$worktree_root/venv/bin/activate" ]] && source "$worktree_root/venv/bin/activate"
+    fi
+    unset worktree_root
 fi
 
 export PATH="/home/ubuntu/.local/bin:$PATH"
