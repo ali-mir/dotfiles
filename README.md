@@ -48,8 +48,6 @@ dotfiles/
 │   │       └── config
 │   └── linux/         # work linux VM configs
 │       ├── .zshrc
-│       ├── .tmux.conf
-│       ├── .workstreams.default
 │       ├── bin/
 │       │   ├── ws-new
 │       │   ├── ws-kill
@@ -115,15 +113,12 @@ edit to the script itself; a profile script shadows a common one of the same nam
 | `~/bin/ws-new` | `<profile>/bin/ws-new` |
 | `~/bin/ws-kill` | `<profile>/bin/ws-kill` |
 | `~/bin/ws-list` | `<profile>/bin/ws-list` |
-| `~/.workstreams` | work-linux only: copied from `work/linux/.workstreams.default` (not symlinked) |
 
-the two profiles run on different multiplexers. personal uses rex: `ws-new`
-creates a rex session with a `code` and an `ai` tab in a directory under
-`~/dev`, and rex itself keeps the sessions across reboots, so there is no
-`~/.workstreams`. switch workstreams with cmd+k; personal's `ws` just says so.
-work-linux uses tmux: `ws-new` creates a mongo git worktree with a venv, and
-`ws-kill` cleans up bazel caches. the shared `common/bin/ws-help` detects the
-work-linux flavour by checking whether `~/mongo` is a git repo.
+both profiles use rex. switch sessions with cmd+k and run `ws-help` for usage.
+personal's `ws-new` opens `code` and `ai` tabs under `~/dev`. work-linux's
+`ws-new` opens one shell in a mongo git worktree with its own venv, or in an
+existing directory with `--dir`. `ws-kill` confirms cleanup before removing a
+worktree, its branch and matching bazel caches.
 
 ### personal
 
@@ -145,8 +140,6 @@ work-linux flavour by checking whether `~/mongo` is a git repo.
 
 | Symlink | Target |
 |---|---|
-| `~/.tmux.conf` | `work/linux/.tmux.conf` |
-| `~/TMUX.md` | `work/linux/TMUX.md` |
 | `~/.vscode-server/data/Machine/settings.json` | `work/linux/vscode/settings.json` |
 
 (workstream scripts are covered in the section above.)
@@ -169,10 +162,6 @@ code --list-extensions > ~/dotfiles/work/macos/vscode/extensions.txt
 code --list-extensions > ~/dev/dotfiles/personal/vscode/extensions.txt
 ```
 
-## workstream management (linux VM)
-
-the `work-linux` profile includes tmux workstream scripts. see `~/tmux.md` for usage.
-
 ## verification
 
 after running setup:
@@ -190,8 +179,7 @@ ls -la ~/.config/rex/init.lua
 ls -la ~/bin/ws*
 
 # linux
-ls -la ~/.tmux.conf ~/.workstreams
 ls -la ~/bin/ws*
 ```
 
-symlinks should point into the dotfiles repo. `~/.workstreams` is a regular file (copied from default on first setup, then managed locally).
+symlinks should point into the dotfiles repo.

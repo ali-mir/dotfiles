@@ -14,7 +14,7 @@ echo
 rule switching
 cat <<'EOF'
 
-  ws               session picker in tmux; cmd+k reminder in Rex
+  ws               reminder: cmd+k opens the session picker
 
 EOF
 rule ws-new
@@ -33,7 +33,7 @@ EOF
 rule ws-kill
 cat <<'EOF'
 
-  ws-kill <name> [--rex|--tmux] [--dir <path>]
+  ws-kill <name> [--dir <path>]
 
   Confirm cleanup of the worktree, branch, venv and matching Bazel caches;
   kill the session last. Worktree removal includes uncommitted files.
@@ -41,12 +41,11 @@ cat <<'EOF'
 
   --dir <path>      Request branch cleanup in a clean directory repo;
                     the directory is never deleted.
-  --rex / --tmux    Choose when the name exists in both.
 
 EOF
 rule ws-list
 cat <<'EOF'
 
-  ws-list           lists Rex sessions and legacy tmux workstreams (alive/dead)
+  ws-list           lists Rex sessions
 
 EOF

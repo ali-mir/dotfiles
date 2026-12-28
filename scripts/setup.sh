@@ -128,8 +128,7 @@ if [[ "$PROFILE" == "personal" ]]; then
   # the repo. btop rewrites this through the symlink when settings change.
   backup_and_link "$PROFILE_DIR/btop/btop.conf" "$HOME/.config/btop/btop.conf"
 
-  # ws-* workstream scripts. Rex keeps the sessions themselves, so there is
-  # no ~/.workstreams to seed.
+  # ws-* workstream scripts
   mkdir -p "$HOME/dev"
   link_ws_scripts
 fi
@@ -199,15 +198,6 @@ fi
 
 # --- Linux-only setup ---
 if [[ "$OS" == "Linux" ]]; then
-  backup_and_link "$PROFILE_DIR/.tmux.conf"   "$HOME/.tmux.conf"
-  # .workstreams is per-machine (not symlinked) — seed from default if missing
-  if [[ ! -f "$HOME/.workstreams" ]]; then
-    cp "$PROFILE_DIR/.workstreams.default" "$HOME/.workstreams"
-    echo "  Copied default .workstreams to ~/.workstreams"
-  else
-    echo "  ~/.workstreams already exists, skipping"
-  fi
-  backup_and_link "$PROFILE_DIR/TMUX.md"       "$HOME/TMUX.md"
 
   # VS Code (Remote-SSH server, Machine scope)
   backup_and_link "$PROFILE_DIR/vscode/settings.json" "$HOME/.vscode-server/data/Machine/settings.json"
@@ -252,7 +242,5 @@ if [[ "$OS" == "Darwin" ]]; then
     echo "  ls -la ~/bin/ws*"
   fi
 elif [[ "$OS" == "Linux" ]]; then
-  echo "  ls -la ~/.tmux.conf"
-  echo "  cat ~/.workstreams"
   echo "  ls -la ~/bin/ws*"
 fi

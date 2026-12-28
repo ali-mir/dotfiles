@@ -2,18 +2,15 @@
 set -euo pipefail
 
 MAIN_REPO="$HOME/mongo"
-CONFIG="$HOME/.workstreams"
 BAZEL_CACHE="$HOME/.cache/bazel/_bazel_$(whoami)"
 
 usage() {
     cat <<'EOF'
-Usage: ws-kill <name> [--rex|--tmux] [--dir <path>]
+Usage: ws-kill <name> [--dir <path>]
 
 Confirm and remove a workstream; kill its session last.
 Managed mongo worktrees at ~/<name>: remove compile_commands.json, venv,
 worktree, branch and matching Bazel caches. ~/mongo is never removable.
-Legacy tmux workstreams are read from ~/.workstreams.
-If both backends have the name, choose --rex or --tmux explicitly.
 
 For Rex --dir sessions, supply --dir <path> to request branch cleanup:
 restore the default branch and delete the current branch if the repo is clean.
@@ -22,62 +19,27 @@ EOF
     exit 1
 }
 
-name=""; backend=""; explicit_dir=""
+name=""; explicit_dir=""
 while (( $# )); do
     case "$1" in
-        --rex|--tmux)
-            [[ -z "$backend" ]] || usage
-            backend="${1#--}"; shift ;;
         --dir)
-            (( $# >= 2 )) || usage
+            [[ $# -ge 2 && -n "$2" ]] || usage
             explicit_dir="$2"; shift 2 ;;
         -*) usage ;;
         *) [[ -z "$name" ]] || usage; name="$1"; shift ;;
     esac
 done
 [[ -n "$name" && "$name" != */* && "$name" != "." && "$name" != ".." ]] || usage
-[[ "$backend" != tmux || -z "$explicit_dir" ]] || usage
 
-# Exact config matching: names are not regular expressions.
-legacy_name="$name"
-config_line=""
-if [[ -f "$CONFIG" ]]; then
-    config_line=$(awk -F: -v n="$legacy_name" '$1 == n {print}' "$CONFIG")
-    if [[ -z "$config_line" && "$name" == *.* ]]; then
-        legacy_name="${name//./-}"
-        config_line=$(awk -F: -v n="$legacy_name" '$1 == n {print}' "$CONFIG")
-    fi
-fi
-[[ "$config_line" != *$'\n'* ]] || { echo "Error: duplicate legacy entries"; exit 1; }
+# Labels may repeat; only target a unique, exact match by full ID.
+session_id=$(rex ls --json | jq -er --arg n "$name" '
+    [.sessions[] | select(.label == $n)] |
+    if length == 1 then .[0].session_id
+    else error("expected one Rex session named \($n), found \(length)") end')
 
-ids=()
-if [[ "$backend" != tmux ]] && command -v rex &>/dev/null; then
-    sessions=$(rex ls --json)
-    ids=("${(@f)$(jq -r --arg n "$name" '.sessions[] | select(.label == $n) | .session_id' <<< "$sessions")}")
-    ids=(${ids:#})
-fi
-if [[ -z "$backend" ]]; then
-    if [[ -n "$config_line" ]] && (( ${#ids} )); then
-        echo "Error: '$name' exists in Rex and ~/.workstreams; choose --rex or --tmux"
-        exit 1
-    fi
-    if [[ -n "$config_line" ]]; then backend=tmux; else backend=rex; fi
-fi
-if [[ "$backend" == rex ]]; then
-    (( ${#ids} == 1 )) || { echo "Error: expected one Rex session named '$name', found ${#ids}"; exit 1; }
-else
-    [[ -n "$config_line" ]] || { echo "Error: no legacy workstream '$name'"; exit 1; }
-    [[ -z "$explicit_dir" ]] || { echo "Error: --dir is for Rex sessions; select --rex explicitly"; exit 1; }
-    name="$legacy_name"
-fi
-
-dir=""; flags=""; config_branch=""; branch=""
+dir=""; branch=""
 is_worktree=false; is_dir_repo=false
-if [[ "$backend" == tmux ]]; then
-    IFS=: read -r _ dir flags config_branch rest <<< "$config_line"
-    dir="${dir/#\~/$HOME}"
-    [[ "$flags" != *worktree* ]] || is_worktree=true
-elif [[ -n "$explicit_dir" ]]; then
+if [[ -n "$explicit_dir" ]]; then
     dir="${explicit_dir/#\~/$HOME}"
     [[ -d "$dir" ]] || { echo "Error: directory does not exist: $dir"; exit 1; }
 else
@@ -103,20 +65,14 @@ if [[ "$dir" == "$main_path" ]]; then
     dir=""
 fi
 
-registered=false
 if $is_worktree; then
-    # Revalidate legacy entries too before deleting anything.
-    while IFS= read -r -d '' field; do
-        [[ "$field" != "worktree $dir" ]] || registered=true
-    done < <(git -C "$MAIN_REPO" worktree list --porcelain -z)
-    $registered || { echo "Error: not a registered mongo worktree: $dir"; exit 1; }
-    [[ -d "$dir" ]] || { echo "Error: worktree directory missing: $dir"; exit 1; }
+    [[ -d "$dir" && "$dir" == "$HOME/$name" ]] || { echo "Error: missing or redirected worktree: $dir"; exit 1; }
 fi
 if [[ -n "$dir" && -d "$dir" ]] && git -C "$dir" rev-parse --git-dir &>/dev/null; then
     branch=$(git -C "$dir" symbolic-ref --quiet --short HEAD || true)
     $is_worktree || is_dir_repo=true
 fi
-# Do not infer a branch from a session name or stale config, or delete defaults.
+# Never infer a branch from a session name or delete defaults.
 default_branch=""
 if $is_worktree || $is_dir_repo; then
     default_branch=$(git -C "$dir" symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null || true)
@@ -145,8 +101,6 @@ if $is_worktree; then
         actions+=("Remove Bazel cache $bdir")
     done
 elif $is_dir_repo && $delete_branch && [[ -n "$default_branch" ]]; then
-    # Confirm the explicit directory's repo root, not an arbitrary nested path.
-    dir=$(git -C "$dir" rev-parse --show-toplevel)
     if [[ -z "$(git -C "$dir" status --porcelain)" ]]; then
         cleanup_dir_branch=true
         actions+=("Checkout '$default_branch' in $dir" "Delete branch '$branch' in $dir")
@@ -154,12 +108,8 @@ elif $is_dir_repo && $delete_branch && [[ -n "$default_branch" ]]; then
         actions+=("Skip branch cleanup in $dir (uncommitted changes on '$branch')")
     fi
 fi
-[[ "$backend" != tmux ]] || actions+=("Remove legacy entry from $CONFIG")
-actions+=("Kill $backend session '$name' last")
-echo "=== Killing workstream: $name ($backend) ==="
-if [[ "$backend" == rex && -n "$config_line" ]]; then
-    echo "  Warning: legacy tmux may share this directory. Finish its programs before cleanup."
-fi
+actions+=("Kill Rex session '$name' last")
+echo "=== Killing workstream: $name ==="
 echo "  Will execute:"
 for action in "${actions[@]}"; do echo "    - $action"; done
 echo ""
@@ -183,22 +133,6 @@ elif $cleanup_dir_branch; then
     git -C "$dir" checkout "$default_branch"
     git -C "$dir" branch -D -- "$branch"
 fi
-if [[ "$backend" == tmux ]]; then
-    tmp=$(mktemp "${CONFIG}.XXXXXX")
-    awk -F: -v n="$name" '$1 != n' "$CONFIG" > "$tmp"
-    mv -- "$tmp" "$CONFIG"
-    if tmux has-session -t "=${name}" 2>/dev/null; then
-        if [[ -n "${TMUX:-}" && "$(tmux display-message -p '#S')" == "$name" ]]; then
-            remaining=("${(@f)$(tmux list-sessions -F '#S')}")
-            for other in "${remaining[@]}"; do
-                [[ "$other" == "$name" || -z "$other" ]] && continue
-                tmux switch-client -t "=${other}"
-                break
-            done
-        fi
-        tmux kill-session -t "=${name}"
-    fi
-else
-    rex kill "${ids[1]}"
-fi
-echo "  Done."
+
+# This may end the terminal running the script.
+exec rex kill "$session_id"

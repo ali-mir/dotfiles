@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 
-# Shadows common/bin/ws-help for the personal profile, which uses Rex, not tmux.
+# Shadows common/bin/ws-help for the personal profile.
 
 rule() {
     local label="$1" width=78

@@ -16,8 +16,8 @@ source $ZSH/oh-my-zsh.sh
 
 alias evgws="ssh ubuntu@ali-mir-2ff.workstations.build.10gen.cc"
 
-# Reset terminal mouse/scroll modes after every ssh session. If tmux on the
-# remote dies abruptly (dropped connection, killed tab), it never gets to turn
+# Reset terminal mouse/scroll modes after every ssh session. If a remote
+# program dies abruptly (dropped connection, killed tab), it never gets to turn
 # off mouse reporting, so the local terminal keeps sending mouse events as
 # garbage characters. Turning the modes off here after every ssh fixes that
 # without needing a full `reset`.

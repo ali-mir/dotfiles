@@ -1,3 +1,0 @@
-# name:directory:flags
-# flags: venv = activate venv, worktree = mongo git worktree (cleaned up on kill)
-mongo:~/mongo:venv

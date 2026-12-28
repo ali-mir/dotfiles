@@ -46,31 +46,8 @@ export CARGO_HOME="/home/ubuntu/.ds_toolchain/.cargo"
 export RUSTUP_HOME="/home/ubuntu/.ds_toolchain/.rustup"
 export PATH="$PATH:/home/ubuntu/.ds_toolchain/yq/bin:/home/ubuntu/.ds_toolchain/jq/bin:/home/ubuntu/.ds_toolchain/buf/bin:/home/ubuntu/.ds_toolchain/minikube/bin:/home/ubuntu/.ds_toolchain/grpcurl/bin:/home/ubuntu/.ds_toolchain/protoc/bin:/home/ubuntu/.ds_toolchain/just/bin:"
 
-# Workstream session management
-# Recreate sessions from ~/.workstreams on boot, then attach via session picker
-if [[ -z "$TMUX" && -z "$REX_BLOCK" ]]; then
-    if [[ -f ~/.workstreams ]]; then
-        while IFS=: read -r name dir flags branch rest; do
-            [[ "$name" =~ ^#.*$ || -z "$name" ]] && continue
-            dir="${dir/#\~/$HOME}"
-            [[ ! -d "$dir" ]] && continue
-            if ! tmux has-session -t "=${name}" 2>/dev/null; then
-                tmux new-session -d -s "$name" -n zsh -c "$dir"
-                if [[ "$flags" == *venv* ]]; then
-                    tmux send-keys -t "=${name}:zsh" "source $HOME/mongo/venv/bin/activate" C-m
-                    tmux send-keys -t "=${name}:zsh" 'clear' C-m
-                fi
-                tmux new-window -t "=${name}" -n claude -c "$dir"
-                tmux send-keys -t "=${name}:claude" 'claude' C-m
-                tmux select-window -t "=${name}:zsh"
-            fi
-        done < ~/.workstreams
-    fi
-    ws || true
-fi
-
 # Rex restores working directories, but not activated virtual environments.
-if [[ -n "$REX_BLOCK" && -z "$TMUX" ]]; then
+if [[ -n "$REX_BLOCK" ]]; then
     if worktree_root=$(git rev-parse --show-toplevel 2>/dev/null); then
         [[ -f "$worktree_root/venv/bin/activate" ]] && source "$worktree_root/venv/bin/activate"
     fi

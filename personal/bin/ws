@@ -1,7 +1,6 @@
 #!/usr/bin/env zsh
 set -euo pipefail
 
-# Shadows common/bin/ws for the personal profile, which uses Rex, not tmux.
 # Rex's picker is a key in the app; a script can't open it without Remote
 # Control, so point at the key instead.
 echo "Press cmd+k to switch workstreams (cmd+p shows sessions, tabs and panes)."

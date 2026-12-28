@@ -1,17 +1,4 @@
 #!/usr/bin/env zsh
 set -euo pipefail
 
-echo "Rex sessions:"
-rex ls
-
-if [[ -f "$HOME/.workstreams" ]]; then
-    echo ""
-    echo "Legacy tmux workstreams (~/.workstreams):"
-    printf '%-32s %-7s %s\n' NAME STATUS DIRECTORY
-    while IFS=: read -r name dir flags branch rest; do
-        [[ -z "$name" || "$name" == \#* ]] && continue
-        sess_status=dead
-        if tmux has-session -t "=${name}" 2>/dev/null; then sess_status=alive; fi
-        printf '%-32s %-7s %s\n' "$name" "$sess_status" "$dir"
-    done < "$HOME/.workstreams"
-fi
+exec rex ls
