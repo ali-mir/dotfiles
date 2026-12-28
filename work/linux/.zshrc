@@ -1,6 +1,3 @@
-# If you come from bash you might have to change your $PATH.
-# export PATH=$HOME/bin:/usr/local/bin:$PATH
-
 # Path to your oh-my-zsh installation.
 export ZSH="$HOME/.oh-my-zsh"
 
@@ -31,20 +28,23 @@ function build-ninja-disagg-debug() {
     ./buildscripts/scons.py --build-profile=san ICECC=icecc CCACHE=ccache --ninja ENABLE_GRPC_BUILD=1
 }
 
-export PATH="$HOME/bin:$PATH"
-export PATH=$PATH:/home/ubuntu/.local/bin
-export PATH=$PATH:/home/ubuntu/cli_bin
-export PATH=$PATH:/home/ubuntu/mongo/bazel-bin/install-devcore/bin
-export PATH=$PATH:/home/ubuntu/mongo/bazel-bin/install-dist-test/bin
+# zsh keeps path in sync with PATH. Keep the first occurrence of each directory.
+typeset -U path PATH
+path=(
+    "$HOME/bin"
+    "${path[@]}"
+    "$HOME/cli_bin"
+    "$HOME/mongo/bazel-bin/install-devcore/bin"
+    "$HOME/mongo/bazel-bin/install-dist-test/bin"
+    "$HOME/.ds_toolchain"/{yq,jq,buf,minikube,grpcurl,protoc,just}/bin
+)
+export CARGO_HOME="$HOME/.ds_toolchain/.cargo"
+export RUSTUP_HOME="$HOME/.ds_toolchain/.rustup"
 
 # Jira/Confluence MCP
 [[ -f ~/dev/dotfiles/work/secrets.sh ]] && source ~/dev/dotfiles/work/secrets.sh
 export JIRA_URL="https://jira.mongodb.org/"
 export CONFLUENCE_URL="https://wiki.corp.mongodb.com/"
-
-export CARGO_HOME="/home/ubuntu/.ds_toolchain/.cargo"
-export RUSTUP_HOME="/home/ubuntu/.ds_toolchain/.rustup"
-export PATH="$PATH:/home/ubuntu/.ds_toolchain/yq/bin:/home/ubuntu/.ds_toolchain/jq/bin:/home/ubuntu/.ds_toolchain/buf/bin:/home/ubuntu/.ds_toolchain/minikube/bin:/home/ubuntu/.ds_toolchain/grpcurl/bin:/home/ubuntu/.ds_toolchain/protoc/bin:/home/ubuntu/.ds_toolchain/just/bin:"
 
 # Rex restores working directories, but not activated virtual environments.
 if [[ -n "$REX_BLOCK" ]]; then
@@ -54,7 +54,5 @@ if [[ -n "$REX_BLOCK" ]]; then
     unset worktree_root
 fi
 
-export PATH="/home/ubuntu/.local/bin:$PATH"
-
-# opencode
-export PATH=/home/ubuntu/.opencode/bin:$PATH
+# Keep user tools ahead of the worktree venv.
+path=("$HOME/.hunk/bin" "$HOME/.opencode/bin" "$HOME/.local/bin" "${path[@]}")
