@@ -122,11 +122,8 @@ if [[ -f "$PROFILE_DIR/opencode/AGENTS.md" ]]; then
   backup_and_link "$PROFILE_DIR/opencode/AGENTS.md" "$HOME/.config/opencode/AGENTS.md"
 fi
 
-# --- Personal profile: rex + btop + workstreams ---
+# --- Personal profile: btop + workstreams ---
 if [[ "$PROFILE" == "personal" ]]; then
-  # rex
-  backup_and_link "$PROFILE_DIR/rex/init.lua" "$HOME/.config/rex/init.lua"
-
   # btop. Link the file, not the directory, so downloaded themes stay out of
   # the repo. btop rewrites this through the symlink when settings change.
   backup_and_link "$PROFILE_DIR/btop/btop.conf" "$HOME/.config/btop/btop.conf"
@@ -170,6 +167,9 @@ if [[ "$OS" == "Darwin" ]]; then
 
   # Ghostty
   backup_and_link "$COMMON_DIR/ghostty/config" "$HOME/Library/Application Support/com.mitchellh.ghostty/config"
+
+  # Rex
+  backup_and_link "$COMMON_DIR/rex/init.lua" "$HOME/.config/rex/init.lua"
 
   # VSCode extensions
   EXTENSIONS_FILE="$PROFILE_DIR/vscode/extensions.txt"
@@ -247,8 +247,9 @@ if [[ "$OS" == "Darwin" ]]; then
   echo "  ls -la ~/Library/Application\ Support/Code/User/settings.json"
   echo "  ls -la ~/Library/Application\ Support/Code/User/keybindings.json"
   echo "  ls -la ~/.ssh/config"
+  echo "  ls -la ~/.config/rex/init.lua"
   if [[ "$PROFILE" == "personal" ]]; then
-    echo "  ls -la ~/.config/rex/init.lua ~/bin/ws*"
+    echo "  ls -la ~/bin/ws*"
   fi
 elif [[ "$OS" == "Linux" ]]; then
   echo "  ls -la ~/.tmux.conf"

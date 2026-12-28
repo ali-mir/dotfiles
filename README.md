@@ -15,6 +15,8 @@ dotfiles/
 │   │   └── ignore     # global gitignore
 │   ├── ghostty/
 │   │   └── config
+│   ├── rex/
+│   │   └── init.lua
 │   └── zsh-themes/
 │       └── agnoster-custom.zsh-theme
 ├── personal/          # personal macOS configs
@@ -25,8 +27,6 @@ dotfiles/
 │   │   ├── ws-new
 │   │   ├── ws-kill
 │   │   └── ws-list
-│   ├── rex/
-│   │   └── init.lua
 │   ├── btop/
 │   │   └── btop.conf
 │   ├── vscode/
@@ -129,7 +129,6 @@ work-linux flavour by checking whether `~/mongo` is a git repo.
 
 | Symlink | Target |
 |---|---|
-| `~/.config/rex/init.lua` | `personal/rex/init.lua` |
 | `~/.config/btop/btop.conf` | `personal/btop/btop.conf` |
 
 ### macOS profiles (personal, work-macos)
@@ -139,6 +138,7 @@ work-linux flavour by checking whether `~/mongo` is a git repo.
 | `~/Library/.../Code/User/settings.json` | `<profile>/vscode/settings.json` |
 | `~/Library/.../Code/User/keybindings.json` | `<profile>/vscode/keybindings.json` |
 | `~/Library/.../com.mitchellh.ghostty/config` | `common/ghostty/config` |
+| `~/.config/rex/init.lua` | `common/rex/init.lua` |
 | `~/.ssh/config` | `<profile>/ssh/config` |
 
 ### work-linux
@@ -184,9 +184,10 @@ ls -la ~/.zshrc ~/.gitconfig ~/.config/git/ignore ~/.claude/settings.json ~/.cla
 ls -la "$HOME/Library/Application Support/com.mitchellh.ghostty/config"
 ls -la "$HOME/Library/Application Support/Code/User/settings.json"
 ls -la ~/.ssh/config
+ls -la ~/.config/rex/init.lua
 
 # personal
-ls -la ~/.config/rex/init.lua ~/bin/ws*
+ls -la ~/bin/ws*
 
 # linux
 ls -la ~/.tmux.conf ~/.workstreams
